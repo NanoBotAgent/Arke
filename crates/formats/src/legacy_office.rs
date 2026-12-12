@@ -68,6 +68,12 @@ fn stream(file: &mut cfb::CompoundFile<Cursor<Vec<u8>>>, name: &str) -> io::Resu
     Ok(out)
 }
 
+/// Little-endian UTF-16 code units; a trailing odd byte is left out.
+fn utf16_units(bytes: &[u8]) -> impl Iterator<Item = u16> {
+    let (pairs, _) = bytes.as_chunks::<2>();
+    pairs.iter().map(|&pair| u16::from_le_bytes(pair))
+}
+
 // ───────────────────────── Word ─────────────────────────
 
 /// Word keeps its text in pieces, listed by the piece table ([MS-DOC] 2.4.1).
@@ -120,10 +126,7 @@ fn document(bytes: Vec<u8>) -> Option<String> {
             units.extend(run.iter().map(|&b| cp1252(b)));
         } else {
             let run = main.get(offset..offset.checked_add(count * 2)?)?;
-            units.extend(
-                run.chunks_exact(2)
-                    .map(|c| u16::from_le_bytes([c[0], c[1]])),
-            );
+            units.extend(utf16_units(run));
         }
     }
     Some(clean(&units))
@@ -225,10 +228,7 @@ fn presentation(bytes: Vec<u8>) -> Option<String> {
             break;
         };
         let units: Vec<u16> = match kind {
-            TEXT_CHARS => body
-                .chunks_exact(2)
-                .map(|c| u16::from_le_bytes([c[0], c[1]]))
-                .collect(),
+            TEXT_CHARS => utf16_units(body).collect(),
             TEXT_BYTES => body.iter().map(|&b| u16::from(b)).collect(),
             _ => Vec::new(),
         };
