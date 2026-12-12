@@ -82,8 +82,11 @@ pub fn kind_for_extension(ext: &str) -> FileKind {
         | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "vue" | "svelte" | "html" | "htm"
         | "css" | "scss" | "less" | "json" | "jsonc" | "toml" | "yaml" | "yml" | "xml" | "sql"
         | "sh" | "bash" | "ps1" | "psm1" | "bat" | "cmd" | "lua" | "php" | "swift" | "dart"
-        | "zig" | "proto" | "graphql" | "ini" | "cfg" | "conf" | "lock" => FileKind::Code,
-        "txt" | "log" | "md" | "markdown" | "rst" | "csv" | "tsv" | "rtf" | "nfo" => FileKind::Text,
+        | "zig" | "proto" | "graphql" | "ini" | "cfg" | "conf" | "lock" | "properties"
+        | "gradle" | "kts" | "tex" | "reg" => FileKind::Code,
+        "txt" | "log" | "md" | "markdown" | "rst" | "csv" | "tsv" | "rtf" | "nfo" | "srt" => {
+            FileKind::Text
+        }
         "pdf" => FileKind::Pdf,
         "doc" | "docx" | "odt" | "pages" => FileKind::Document,
         "xls" | "xlsx" | "xlsm" | "ods" | "numbers" => FileKind::Spreadsheet,

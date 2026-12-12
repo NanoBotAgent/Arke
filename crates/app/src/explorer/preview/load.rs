@@ -459,12 +459,57 @@ fn photo_data(photo: arke_core::thumbs::Photo) -> PreviewData {
     })
 }
 
+/// The picture Windows makes for a file, in the thumbnail host. Not for empty or online-only
+/// files (making it reads the file), and nothing when Windows has no codec for it.
+fn system_picture(shell: &dyn Shell, path: &Path, entry: &Entry) -> PreviewData {
+    if entry.size == 0 || entry.is_cloud_placeholder() || arke_core::remote::is_remote(path) {
+        return PreviewData::Nothing;
+    }
+    shell
+        .video_thumbnail(path, IMAGE_SIDE)
+        .ok()
+        .flatten()
+        .map_or(PreviewData::Nothing, picture_data)
+}
+
+/// Pictures previewed through Windows' thumbnail, as their codecs aren't built into Arke.
+fn needs_system_codec(ext: &str) -> bool {
+    matches!(ext, "heic" | "heif" | "avif")
+}
+
+/// The text of a `.doc`, `.xls` or `.ppt`. Not on a server or online-only, where reading would
+/// fetch the whole file.
+fn load_legacy_office(
+    fs: &dyn Fs,
+    path: &Path,
+    entry: &Entry,
+    kind: arke_core::legacy_office::LegacyKind,
+) -> PreviewData {
+    use arke_core::legacy_office::{MAX_FILE, extract_text};
+    if entry.size > MAX_FILE || entry.is_cloud_placeholder() || arke_core::remote::is_remote(path) {
+        return PreviewData::Nothing;
+    }
+    let Some(text) = fs
+        .read(path, MAX_FILE)
+        .ok()
+        .and_then(|bytes| extract_text(bytes, kind))
+    else {
+        return PreviewData::Nothing;
+    };
+    PreviewData::Text(TextHead {
+        lines: split_lines(&text, &[]),
+        encoding: arke_core::text::TextEncoding::Utf8,
+        source: None,
+    })
+}
+
 /// Whether an image preview's size is the file's own, to show as its dimensions: not for the
 /// picture that stands for a video, an audio file or a design file, nor for a drawing (SVG), which
 /// has no pixel size of its own.
 pub(super) fn shows_pixel_size(path: &Path, entry: &Entry) -> bool {
     !matches!(known_kind(path, entry), FileKind::Video | FileKind::Audio)
         && entry.extension() != "svg"
+        && !needs_system_codec(entry.extension())
         && arke_core::filetype::design_file(entry.extension()).is_none()
 }
 
@@ -531,6 +576,9 @@ pub(super) fn load(
     if let Some(office) = arke_core::office::office_kind(&entry.name) {
         return load_office(fs, path, size, office, 0);
     }
+    if let Some(legacy) = arke_core::legacy_office::legacy_kind(&entry.name) {
+        return load_legacy_office(fs, path, entry, legacy);
+    }
     if let Some(archive) = archive_kind(&entry.name) {
         let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
         let remote = arke_core::remote::is_remote(path);
@@ -580,6 +628,10 @@ pub(super) fn load(
             .map_or(PreviewData::Nothing, photo_data);
     }
     match kind {
+        // Arke doesn't decode these itself: Windows does, with the codecs installed on the PC.
+        FileKind::Image if needs_system_codec(entry.extension()) => {
+            system_picture(shell, path, entry)
+        }
         FileKind::Image if entry.extension() == "svg" => load_svg(fs, svg, path, size),
         FileKind::Image if size <= arke_core::filetype::MAX_THUMBNAIL_SOURCE => {
             let Ok(bytes) = fs.read(path, arke_core::filetype::MAX_THUMBNAIL_SOURCE) else {
@@ -592,11 +644,9 @@ pub(super) fn load(
         // A frame, or an audio file's cover art, as in the icons view (made by Windows in the
         // thumbnail host). The picture's size is not the file's, so no dimensions are shown for
         // it ([`shows_pixel_size`]).
-        FileKind::Video | FileKind::Audio if size > 0 && !entry.is_cloud_placeholder() => shell
-            .video_thumbnail(path, IMAGE_SIDE)
-            .ok()
-            .flatten()
-            .map_or(PreviewData::Nothing, picture_data),
+        // A frame, or an audio file's cover art, as in the icons view. The picture's size is not
+        // the file's, so no dimensions are shown for it ([`shows_pixel_size`]).
+        FileKind::Video | FileKind::Audio => system_picture(shell, path, entry),
         FileKind::Text | FileKind::Code => {
             let Ok(bytes) = fs.read_head(path, TEXT_HEAD) else {
                 return PreviewData::Nothing;

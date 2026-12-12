@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+calamine.workspace = true
+cfb.workspace = true
 jiff.workspace = true
 log.workspace = true
 pulldown-cmark.workspace = true

@@ -27,6 +27,9 @@ license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+# Text of the 97-2003 Office formats (the preview)
+calamine = "0.40"
+cfb = "0.17"
 # Linux: the C library's calls the standard library doesn't wrap (local time, ...)
 libc = "0.2"
 # Linux: text in the locale's legacy character set (Big5, EUC-JP, ...); already in the build
